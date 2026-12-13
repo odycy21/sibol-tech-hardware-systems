@@ -11,6 +11,50 @@ const when = (t: string) => new Date(t).toLocaleString(brand.locale, { month: "s
 const TABS = [["home", "Today", "📊"], ["sell", "Sell", "🛒"], ["prod", "Products", "📦"], ["in", "Stock in", "➕"], ["log", "History", "🕘"]] as const;
 type Tab = (typeof TABS)[number][0];
 
+// ---- Sales chart (daily / weekly / monthly) ----
+const N = { day: 14, week: 8, month: 12 } as const;
+type Range = keyof typeof N;
+type Point = { key: string; label: string; total: number };
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function buckets(r: Range) {
+  const out: { key: string; label: string }[] = [];
+  const now = new Date();
+  for (let i = N[r] - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (r === "day") d.setDate(d.getDate() - i);
+    if (r === "week") d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * i); // weeks start Monday
+    if (r === "month") { d.setDate(1); d.setMonth(d.getMonth() - i); }
+    const label = r === "day" ? String(d.getDate()) : d.toLocaleDateString(brand.locale, r === "month" ? { month: "short" } : { month: "short", day: "numeric" });
+    out.push({ key: ymd(d), label });
+  }
+  return out;
+}
+
+function SalesChart({ range, setRange, data }: { range: Range; setRange: (r: Range) => void; data: Point[] }) {
+  const max = Math.max(1, ...data.map(d => d.total));
+  const sum = data.reduce((a, d) => a + d.total, 0);
+  const best = data.reduce((a, d) => (d.total > a.total ? d : a), data[0] || { key: "", label: "-", total: 0 });
+  const names = { day: "Daily", week: "Weekly", month: "Monthly" } as const;
+  return (
+    <div className="card pad">
+      <div className="seg" role="group" aria-label="Chart period">
+        {(Object.keys(N) as Range[]).map(r => (
+          <button key={r} className={r === range ? "on" : ""} aria-pressed={r === range} onClick={() => setRange(r)}>{names[r]}</button>
+        ))}
+      </div>
+      <p className="chart-sum">Total: <b>{money(sum)}</b>{sum > 0 && <> · Best: <b>{best.label}</b> ({money(best.total)})</>}</p>
+      <div className="bars" role="img" aria-label={`${names[range]} sales. Total ${money(sum)}`}>
+        {data.map(d => (
+          <div className="bar" key={d.key} title={`${d.label}: ${money(d.total)}`}>
+            <div className="fill"><i style={{ height: `${(d.total / max) * 100}%` }} /></div>
+            <small>{d.label}</small>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Header({ onMenu, open }: { onMenu?: () => void; open?: boolean }) {
   return (
     <header>
@@ -63,6 +107,9 @@ function Main({ onOut }: { onOut: () => void }) {
   const [nf, setNf] = useState({ name: "", category: "", unit: "pc", price: "", stock: "", reorder_level: "5" });
   const [inf, setInf] = useState({ id: "", qty: "", note: "" });
   const [edit, setEdit] = useState<{ id: string; price: string; re: string } | null>(null);
+  const [range, setRange] = useState<Range>("day");
+  const [series, setSeries] = useState<Point[]>([]);
+  const [inq, setInq] = useState("");
 
   const toast = (m: string) => { setMsg(m); setTimeout(() => setMsg(""), 2600); };
   const load = useCallback(async () => {
@@ -72,6 +119,16 @@ function Main({ onOut }: { onOut: () => void }) {
     setProds(a.data as P[]); setMoves(b.data as unknown as M[]);
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    let live = true;
+    supabase.rpc("sales_by_period", { p: range, n: N[range] }).then(({ data, error }) => {
+      if (!live) return;
+      if (error) { toast(error.message); return; }
+      const got = new Map((data as { bucket: string; total: number }[]).map(r => [r.bucket, Number(r.total)]));
+      setSeries(buckets(range).map(b => ({ ...b, total: got.get(b.key) || 0 })));
+    });
+    return () => { live = false; };
+  }, [range, moves[0]?.id]);
 
   const find = (s: string) => prods.filter(p => !s || (p.name + p.category).toLowerCase().includes(s.toLowerCase()));
   const low = prods.filter(p => p.stock <= p.reorder_level);
@@ -80,6 +137,7 @@ function Main({ onOut }: { onOut: () => void }) {
   const sales = todays.reduce((a, m) => a - m.qty * (m.unit_price || 0), 0);
   const value = prods.reduce((a, p) => a + p.stock * p.price, 0);
   const ids = Object.keys(cart);
+  const sel = prods.find(p => p.id === inf.id);
   const cartTotal = ids.reduce((a, id) => a + (prods.find(p => p.id === id)?.price || 0) * cart[id], 0);
 
   const add = (p: P) => { const c = (cart[p.id] || 0) + 1; if (c > p.stock) return toast(`Only ${p.stock} ${p.unit} in stock`); setCart({ ...cart, [p.id]: c }); };
@@ -111,7 +169,7 @@ function Main({ onOut }: { onOut: () => void }) {
     if (!inf.id || !(+inf.qty > 0)) return toast("Choose an item and enter how many were received");
     const { error } = await supabase.rpc("stock_in", { pid: inf.id, amount: +inf.qty, note: inf.note || null });
     if (error) return toast(error.message);
-    setInf({ ...inf, qty: "", note: "" }); toast("Stock updated"); load();
+    setInf({ id: "", qty: "", note: "" }); setInq(""); toast("Stock updated"); load();
   }
 
   return (
@@ -134,6 +192,8 @@ function Main({ onOut }: { onOut: () => void }) {
             <div className="stat"><div className="num">{low.length}</div><span>Items to reorder</span></div>
             <div className="stat"><div className="num">{money(value)}</div><span>Stock value</span></div>
           </div>
+          <h2>Sales</h2>
+          <SalesChart range={range} setRange={setRange} data={series} />
           <h2>Running low</h2>
           <div className="card">{low.length ? low.map(p => (
             <div className="row" key={p.id}><div className="l"><b>{p.name}</b><small>{p.stock} {p.unit} left</small></div><Status p={p} /></div>
@@ -186,9 +246,17 @@ function Main({ onOut }: { onOut: () => void }) {
         {tab === "in" && (<>
           <h2 style={{ marginTop: 0 }}>Stock in</h2>
           <div className="card pad">
-            <label>Item received</label>
-            <select value={inf.id} onChange={e => setInf({ ...inf, id: e.target.value })}><option value="">Choose an item</option>
-              {prods.map(p => <option key={p.id} value={p.id}>{p.name} ({p.stock} {p.unit})</option>)}</select>
+            <label htmlFor="inq">Find item to restock</label>
+            <input id="inq" type="search" placeholder="Type a name or category" value={inq} onChange={e => setInq(e.target.value)} autoComplete="off" />
+            <div className="pick-list">
+              {find(inq).slice(0, 30).map(p => (
+                <button key={p.id} className={"pick" + (inf.id === p.id ? " on" : "")} onClick={() => setInf({ ...inf, id: p.id })}>
+                  <span>{p.name}</span><small>{p.stock} {p.unit} in stock</small>
+                </button>
+              ))}
+              {!find(inq).length && <div className="empty">No matching item.</div>}
+            </div>
+            <p className="chart-sum">{sel ? <>Restocking: <b>{sel.name}</b> ({sel.stock} {sel.unit} now)</> : "Tap an item above to select it."}</p>
             <div className="f2"><div><label>Quantity</label><input type="number" value={inf.qty} onChange={e => setInf({ ...inf, qty: e.target.value })} /></div>
               <div><label>Supplier (optional)</label><input value={inf.note} onChange={e => setInf({ ...inf, note: e.target.value })} /></div></div>
             <button className="wide" onClick={stockIn}>Add to stock</button>

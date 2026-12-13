@@ -52,3 +52,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 }
 @media(max-width:480px){header .ttl p{display:none}main{padding:12px}}
 @media(prefers-reduced-motion:reduce){.side,.content{transition:none}}
+
+/* Sales chart + stock-in picker */
+.seg{display:flex;gap:6px}
+.seg button{flex:1;min-height:40px;background:transparent;color:var(--text);border:1px solid var(--line)}
+.seg button.on{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.chart-sum{margin:10px 0;color:var(--muted);font-size:15px}.chart-sum b{color:var(--text)}
+.bars{display:flex;align-items:flex-end;gap:4px;height:190px}
+.bar{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center}
+.bar .fill{flex:1;width:100%;display:flex;align-items:flex-end}
+.bar i{display:block;width:100%;min-height:2px;background:var(--primary);border-radius:4px 4px 0 0}
+.bar:hover i{background:var(--accent)}
+.bar small{font-size:11px;color:var(--muted);margin-top:4px;white-space:nowrap}
+.pick-list{max-height:260px;overflow-y:auto;margin-top:8px;border:1px solid var(--line);border-radius:var(--radius)}
+.pick{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;background:transparent;color:var(--text);border-radius:0;border-bottom:1px solid var(--line);font-weight:500;min-height:48px}
+.pick:last-child{border-bottom:0}.pick small{color:var(--muted);font-weight:400}
+.pick.on{background:var(--primary);color:var(--on-primary)}.pick.on small{color:var(--on-primary);opacity:.85}
