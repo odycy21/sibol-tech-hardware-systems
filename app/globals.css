@@ -68,3 +68,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .pick{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;background:transparent;color:var(--text);border-radius:0;border-bottom:1px solid var(--line);font-weight:500;min-height:48px}
 .pick:last-child{border-bottom:0}.pick small{color:var(--muted);font-weight:400}
 .pick.on{background:var(--primary);color:var(--on-primary)}.pick.on small{color:var(--on-primary);opacity:.85}
+
+/* Stock-in: low-stock rows */
+.muted{color:var(--muted)}
+.card.scroll{max-height:300px;overflow-y:auto}
+.row.sel{background:var(--bg)}
+.row.is-out{box-shadow:inset 4px 0 0 var(--out)}
+.row.is-low{box-shadow:inset 4px 0 0 var(--low)}

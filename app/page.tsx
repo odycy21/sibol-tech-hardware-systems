@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase, configured } from "@/lib/supabase";
 import { brand } from "@/brand.config";
 
@@ -104,12 +104,14 @@ function Main({ onOut }: { onOut: () => void }) {
   }, []);
   const [prods, setProds] = useState<P[]>([]); const [moves, setMoves] = useState<M[]>([]);
   const [msg, setMsg] = useState(""); const [q, setQ] = useState(""); const [cart, setCart] = useState<Record<string, number>>({});
-  const [nf, setNf] = useState({ name: "", category: "", unit: "pc", price: "", stock: "", reorder_level: "5" });
+  const [nf, setNf] = useState({ name: "", category: "", unit: "pc", price: "", stock: "", reorder_level: String(brand.defaultMinStock) });
   const [inf, setInf] = useState({ id: "", qty: "", note: "" });
   const [edit, setEdit] = useState<{ id: string; price: string; re: string } | null>(null);
   const [range, setRange] = useState<Range>("day");
   const [series, setSeries] = useState<Point[]>([]);
   const [inq, setInq] = useState("");
+  const qtyRef = useRef<HTMLInputElement>(null);
+  const pickItem = (id: string) => { setInf(f => ({ ...f, id })); setTimeout(() => qtyRef.current?.focus(), 50); };
 
   const toast = (m: string) => { setMsg(m); setTimeout(() => setMsg(""), 2600); };
   const load = useCallback(async () => {
@@ -244,22 +246,30 @@ function Main({ onOut }: { onOut: () => void }) {
         </>)}
 
         {tab === "in" && (<>
-          <h2 style={{ marginTop: 0 }}>Stock in</h2>
-          <div className="card pad">
-            <label htmlFor="inq">Find item to restock</label>
-            <input id="inq" type="search" placeholder="Type a name or category" value={inq} onChange={e => setInq(e.target.value)} autoComplete="off" />
-            <div className="pick-list">
-              {find(inq).slice(0, 30).map(p => (
-                <button key={p.id} className={"pick" + (inf.id === p.id ? " on" : "")} onClick={() => setInf({ ...inf, id: p.id })}>
-                  <span>{p.name}</span><small>{p.stock} {p.unit} in stock</small>
-                </button>
-              ))}
-              {!find(inq).length && <div className="empty">No matching item.</div>}
+          <h2 style={{ marginTop: 0 }}>Needs restocking{low.length ? ` (${low.length})` : ""}</h2>
+          <div className="card scroll">{low.length ? [...low].sort((a, b) => a.stock - b.stock).map(p => (
+            <div className={"row " + (p.stock <= 0 ? "is-out" : "is-low") + (inf.id === p.id ? " sel" : "")} key={p.id}>
+              <div className="l"><b>{p.name}</b><small>{p.stock} {p.unit} left · minimum {p.reorder_level}</small></div>
+              <Status p={p} />
+              <button className="sm" onClick={() => pickItem(p.id)}>Restock</button>
             </div>
-            <p className="chart-sum">{sel ? <>Restocking: <b>{sel.name}</b> ({sel.stock} {sel.unit} now)</> : "Tap an item above to select it."}</p>
-            <div className="f2"><div><label>Quantity</label><input type="number" value={inf.qty} onChange={e => setInf({ ...inf, qty: e.target.value })} /></div>
-              <div><label>Supplier (optional)</label><input value={inf.note} onChange={e => setInf({ ...inf, note: e.target.value })} /></div></div>
-            <button className="wide" onClick={stockIn}>Add to stock</button>
+          )) : <div className="empty">Nothing is running low.</div>}</div>
+
+          <h2>Find an item</h2>
+          <input type="search" placeholder="Search item to restock" aria-label="Search item to restock" value={inq} onChange={e => setInq(e.target.value)} autoComplete="off" />
+          <div className="card" style={{ marginTop: 10 }}>{find(inq).slice(0, inq ? 20 : 8).map(p => (
+            <div className={"row" + (inf.id === p.id ? " sel" : "")} key={p.id}>
+              <div className="l"><b>{p.name}</b><small>{p.category} · {p.stock} {p.unit} in stock</small></div>
+              <button className="sm" onClick={() => pickItem(p.id)}>{inf.id === p.id ? "Selected" : "Select"}</button>
+            </div>
+          ))}{!find(inq).length && <div className="empty">No matching item. Check the spelling.</div>}</div>
+
+          <h2>Restock</h2>
+          <div className="card pad">
+            {sel ? <><b>{sel.name}</b><div className="muted">Now {sel.stock} {sel.unit} · minimum {sel.reorder_level}</div></> : <span className="muted">Select an item above to restock it.</span>}
+            <div className="f2"><div><label htmlFor="in-q">Quantity received</label><input id="in-q" ref={qtyRef} type="number" inputMode="decimal" min="0" value={inf.qty} onChange={e => setInf({ ...inf, qty: e.target.value })} /></div>
+              <div><label htmlFor="in-s">Supplier (optional)</label><input id="in-s" value={inf.note} onChange={e => setInf({ ...inf, note: e.target.value })} /></div></div>
+            <button className="wide" disabled={!sel} onClick={stockIn}>Add to stock</button>
           </div>
         </>)}
 

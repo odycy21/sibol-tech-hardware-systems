@@ -14,4 +14,5 @@ export const brand = {
   },
   fonts: { heading: "Barlow Condensed", body: "Barlow" },  // any Google Font name
   radius: "8px",
+  defaultMinStock: 10,              // default "warn me at or below" for new products
 };
